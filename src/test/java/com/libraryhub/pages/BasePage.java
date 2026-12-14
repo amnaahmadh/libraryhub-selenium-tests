@@ -86,7 +86,10 @@ public abstract class BasePage {
      */
     protected void type(By field, String text) {
         String expected = text == null ? "" : text;
-        wait.ignoring(StaleElementReferenceException.class)
+        // A wait of its own: ignoring()/withMessage() mutate the wait they are called on, and the
+        // shared one would then report "could not type" for every later, unrelated timeout.
+        new WebDriverWait(driver, TestConfig.TIMEOUT)
+                .ignoring(StaleElementReferenceException.class)
                 .withMessage(() -> "could not type into " + field)
                 .until(d -> {
                     try {
@@ -146,9 +149,36 @@ public abstract class BasePage {
         return driver.findElements(NAV_LINKS).stream().map(e -> e.getText().trim()).toList();
     }
 
+    /**
+     * Logs out and waits for the login page. On a busy CI host a click that lands while the page
+     * is still settling can be dropped by Chrome, so the click is repeated (logout is idempotent)
+     * until the server has redirected to /login.
+     */
     public LoginPage logout() {
-        submitWith(driver.findElement(LOGOUT_BUTTON));
+        WebDriverWait attempt = new WebDriverWait(driver, java.time.Duration.ofSeconds(5));
+        for (int click = 1; !isLoggedOutOnLoginPage(); click++) {
+            if (click > 3) throw new org.openqa.selenium.TimeoutException("logout did not reach /login after 3 clicks");
+            try {
+                List<WebElement> button = driver.findElements(LOGOUT_BUTTON);
+                if (!button.isEmpty()) button.get(0).click();
+                attempt.until(d -> isLoggedOutOnLoginPage());
+            } catch (org.openqa.selenium.TimeoutException | StaleElementReferenceException e) {
+                // page still settling or click dropped: check again and click once more
+            } catch (WebDriverException e) {
+                if (!isReplacedDocument(e)) throw e;
+            }
+        }
+        waitUntilLoaded();
         return new LoginPage(driver);
+    }
+
+    private boolean isLoggedOutOnLoginPage() {
+        try {
+            return "/login".equals(currentPath()) && driver.findElements(LOGOUT_BUTTON).isEmpty();
+        } catch (WebDriverException e) {
+            if (isReplacedDocument(e)) return false;
+            throw e;
+        }
     }
 
     /** HTTP status shown by the application's error page (404, 403 ...), or "" on a normal page. */
