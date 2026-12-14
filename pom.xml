@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  LibraryHub end-to-end test suite (Assignment 3, Part I).
+  Selenium WebDriver 4 + JUnit Jupiter, headless Google Chrome.
+
+    mvn test                                    # against http://localhost:8081
+    mvn test -DBASE_URL=http://<EC2-IP>:8081    # against any deployment
+    BASE_URL=http://web:3000 mvn test           # as in the Jenkins pipeline (environment variable)
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.libraryhub</groupId>
+    <artifactId>libraryhub-selenium-tests</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+    <name>LibraryHub Selenium Tests</name>
+    <description>Automated browser tests for the LibraryHub Library Management System</description>
+
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+        <selenium.version>4.55.0</selenium.version>
+        <junit.version>6.1.3</junit.version>
+        <surefire.version>3.6.1</surefire.version>
+        <!-- BASE_URL, HEADLESS, TIMEOUT_SECONDS: no defaults here on purpose. TestConfig reads
+             -Dname=value (Surefire forwards it to the test JVM), then the environment variable,
+             then its own default, so an environment variable set by Jenkins is never overridden. -->
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.seleniumhq.selenium</groupId>
+            <artifactId>selenium-java</artifactId>
+            <version>${selenium.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Needed for the TestExecutionListener that writes the HTML summary e-mailed by Jenkins. -->
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>${surefire.version}</version>
+                <configuration>
+                    <!-- One browser at a time: the tests share one database. -->
+                    <forkCount>1</forkCount>
+                    <reuseForks>true</reuseForks>
+                    <!-- Readable test names (@DisplayName) in the XML reports read by Jenkins. -->
+                    <statelessTestsetReporter implementation="org.apache.maven.plugin.surefire.extensions.junit5.JUnit5Xml30StatelessReporter">
+                        <usePhrasedTestCaseMethodName>true</usePhrasedTestCaseMethodName>
+                        <usePhrasedTestSuiteClassName>true</usePhrasedTestSuiteClassName>
+                    </statelessTestsetReporter>
+                    <consoleOutputReporter implementation="org.apache.maven.plugin.surefire.extensions.junit5.JUnit5ConsoleOutputReporter">
+                        <usePhrasedFileName>true</usePhrasedFileName>
+                    </consoleOutputReporter>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
